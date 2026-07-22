@@ -9,13 +9,13 @@ pr:
       - main
 
 variables:
-  nodeVersion: "22.x"
-  artifactName: "drop"
-  npmPackageName: "devsecops-assessment-node"
-  chartArtifactName: "helm-chart"
+  nodeVersion: '22.x'
+  artifactName: 'drop'
+  npmPackageName: 'devsecops-assessment-node'
+  chartArtifactName: 'helm-chart'
 
 pool:
-  vmImage: "ubuntu-latest"
+  vmImage: 'ubuntu-latest'
 
 stages:
   - stage: BuildAndTest
@@ -26,12 +26,59 @@ stages:
         steps:
           - checkout: self
             clean: true
+            fetchDepth: 0
 
           - template: templates/node-ci-steps.yml
             parameters:
               nodeVersion: $(nodeVersion)
               runLint: true
               runTests: true
+
+          - script: |
+              rm -rf security-reports
+              mkdir -p security-reports
+
+              set +e
+
+              docker run --rm \
+                -v "$(System.DefaultWorkingDirectory):/repo" \
+                ghcr.io/gitleaks/gitleaks:v8.30.1 \
+                git /repo \
+                --redact \
+                --no-banner \
+                --report-format json \
+                --report-path /repo/security-reports/gitleaks-report.json
+
+              GITLEAKS_EXIT_CODE=$?
+
+              echo "$GITLEAKS_EXIT_CODE" \
+                > security-reports/gitleaks-exit-code.txt
+
+              if [ ! -f security-reports/gitleaks-report.json ]; then
+                echo "[]" > security-reports/gitleaks-report.json
+              fi
+
+              exit 0
+            displayName: "Escanear secretos con Gitleaks"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publicar reporte de Gitleaks"
+            condition: always()
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/security-reports"
+              artifact: "gitleaks-report"
+
+          - script: |
+              GITLEAKS_EXIT_CODE=$(cat security-reports/gitleaks-exit-code.txt)
+
+              if [ "$GITLEAKS_EXIT_CODE" -ne 0 ]; then
+                echo "Gitleaks detectó posibles secretos."
+                exit "$GITLEAKS_EXIT_CODE"
+              fi
+
+              echo "Gitleaks no detectó secretos."
+            displayName: "Aplicar política de Gitleaks"
+            condition: always()
 
   - stage: Package
     displayName: Package (conceptual npm package)

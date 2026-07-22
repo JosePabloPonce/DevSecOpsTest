@@ -25,3 +25,5 @@ docker-image-history.txt
 .idea/
 .DS_Store
 Thumbs.db
+
+security-reports/

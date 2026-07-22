@@ -36,9 +36,11 @@
 
 ## Seguridad (opcional)
 
-- Gitleaks no se integró todavía.
-- Si se agrega, se ejecutará en `BuildAndTest`, generará un reporte JSON y lo publicará como artifact.
-- La política propuesta es fallar el pipeline cuando existan hallazgos confirmados y documentar cualquier excepción.
+- Gitleaks se integró en el stage `BuildAndTest`.
+- El escaneo revisa el historial completo del repositorio.
+- Se genera un reporte JSON con los valores sensibles redactados.
+- El reporte se publica como Pipeline Artifact incluso cuando existen hallazgos.
+- La política configurada falla el pipeline cuando Gitleaks devuelve hallazgos.
 
 ## Riesgos / mejoras futuras
 
