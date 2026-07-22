@@ -131,6 +131,8 @@ stages:
 
               helm template devsecops-app charts/devsecops-app \
                 --namespace default \
+                --set-string image.repository="$(npmPackageName)" \
+                --set-string image.tag="$(Build.BuildId)" \
                 > rendered-manifests/devsecops-app.yaml
             displayName: "Validar y renderizar chart Helm"
 

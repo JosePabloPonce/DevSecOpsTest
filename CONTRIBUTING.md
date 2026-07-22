@@ -5,7 +5,7 @@
 1. Haz un fork y clona el repositorio:
 
 ```bash
-git clone https://github.com/TU_USUARIO/DevSecOpsTest.git
+git clone https://github.com/JosePabloPonce/DevSecOpsTest.git
 cd DevSecOpsTest
 ```
 
@@ -56,8 +56,8 @@ Para validar Helm:
 helm lint charts/devsecops-app
 
 helm template devsecops-app charts/devsecops-app \
-  --namespace devsecops \
-  --set image.tag=local
+  --namespace default \
+  --set-string image.tag=local
 ```
 
 ## Convención de commits

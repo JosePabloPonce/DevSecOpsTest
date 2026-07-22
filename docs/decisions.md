@@ -15,7 +15,7 @@
 - `Package` reutiliza el template de Node.js, genera el paquete con `npm pack` y lo mueve a `out/`.
 - `Kubernetes` valida el chart con `helm lint` y genera manifests con `helm template`.
 - `Container` construye la imagen con el tag `Build.BuildId`, genera evidencia con `docker image inspect` y no hace push.
-- Gitleaks se dejó como opcional para priorizar primero los requisitos obligatorios dentro del tiempo de la prueba.
+- Gitleaks se integró como mejora opcional después de completar los requisitos obligatorios.
 
 ## Artefactos
 
@@ -44,7 +44,7 @@
 
 ## Riesgos / mejoras futuras
 
-- Fijar explícitamente las versiones de Helm y Gitleaks.
+- Fijar explícitamente la versión de Helm y considerar fijar Gitleaks mediante digest de imagen.
 - Integrar Trivy para escaneo de vulnerabilidades de la imagen.
 - Publicar la imagen en un registry privado con firma y controles de acceso.
 - Ajustar recursos y probes con métricas reales.
