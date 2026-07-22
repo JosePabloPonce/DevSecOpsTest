@@ -74,10 +74,23 @@ stages:
           - checkout: self
             clean: true
 
-          # TODO: corregir chart Helm en charts/devsecops-app/
-          # TODO: instalar Helm o usar herramienta disponible en agente
-          # TODO: ejecutar helm lint y helm template sobre el chart
-          # TODO: publicar manifests renderizados como artifact $(chartArtifactName)
+          - script: |
+              helm version
+              helm lint charts/devsecops-app
+
+              rm -rf rendered-manifests
+              mkdir -p rendered-manifests
+
+              helm template devsecops-app charts/devsecops-app \
+                --namespace default \
+                > rendered-manifests/devsecops-app.yaml
+            displayName: "Validar y renderizar chart Helm"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publicar manifests renderizados"
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/rendered-manifests"
+              artifact: "$(chartArtifactName)"
 
   - stage: Container
     displayName: Container Build (no push)
