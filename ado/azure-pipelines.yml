@@ -15,7 +15,7 @@ variables:
   chartArtifactName: "helm-chart"
 
 pool:
-  vmImage: ubuntu-latest
+  vmImage: "ubuntu-latest"
 
 stages:
   - stage: BuildAndTest
@@ -32,8 +32,6 @@ stages:
               nodeVersion: $(nodeVersion)
               runLint: true
               runTests: true
-
-        # Opcional: Gitleaks se agregará al finalizar los requisitos obligatorios.
 
   - stage: Package
     displayName: Package (conceptual npm package)
@@ -65,33 +63,48 @@ stages:
               targetPath: "$(System.DefaultWorkingDirectory)/out"
               artifact: "$(artifactName)"
 
-          # La publicación hacia Azure Artifacts será únicamente documentada.
+  - stage: Kubernetes
+    displayName: Kubernetes / Helm Validation
+    dependsOn: Package
+    condition: succeeded()
+    jobs:
+      - job: HelmValidate
+        displayName: Lint and render Helm chart
+        steps:
+          - checkout: self
+            clean: true
 
-          - stage: Kubernetes
-            displayName: Kubernetes / Helm Validation
-            dependsOn: Package
-            condition: succeeded()
-            jobs:
-              - job: HelmValidate
-                displayName: Lint and render Helm chart
-                steps:
-                  - checkout: self
-                # TODO: corregir chart Helm en charts/devsecops-app/
-                # TODO: instalar Helm o usar herramienta disponible en agente
-                # TODO: ejecutar 'helm lint' y 'helm template' sobre el chart
-                # TODO: corregir deployment.yaml y values.yaml para readiness/liveness, resources, image repo/tag, service port, namespace/release placeholders
-                # TODO: publicar manifests renderizados (helm template) como artifact $(chartArtifactName)
+          # TODO: corregir chart Helm en charts/devsecops-app/
+          # TODO: instalar Helm o usar herramienta disponible en agente
+          # TODO: ejecutar helm lint y helm template sobre el chart
+          # TODO: publicar manifests renderizados como artifact $(chartArtifactName)
 
-          - stage: Container
-            displayName: Container Build (no push)
-            dependsOn: Kubernetes
-            condition: succeeded()
-            jobs:
-              - job: DockerBuild
-                displayName: Build Docker Image
-                steps:
-                  - checkout: self
-                  - script: |
-                      docker build -t $(npmPackageName):latest .
-                    displayName: "Docker build"
-                # TODO: agregar tag con $(Build.BuildId) y evidencia docker image inspect
+  - stage: Container
+    displayName: Container Build (no push)
+    dependsOn: Kubernetes
+    condition: succeeded()
+    jobs:
+      - job: DockerBuild
+        displayName: Build Docker Image
+        steps:
+          - checkout: self
+            clean: true
+
+          - script: |
+              mkdir -p container-evidence
+
+              IMAGE_NAME="$(npmPackageName):$(Build.BuildId)"
+
+              docker build -t "$IMAGE_NAME" .
+              docker image inspect "$IMAGE_NAME" \
+                > container-evidence/image-inspect.json
+
+              echo "$IMAGE_NAME" \
+                > container-evidence/image-tag.txt
+            displayName: "Construir imagen y generar evidencia"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publicar evidencia de la imagen"
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/container-evidence"
+              artifact: "container-evidence"
