@@ -42,8 +42,9 @@ stages:
 
               docker run --rm \
                 -v "$(System.DefaultWorkingDirectory):/repo" \
+                -w /repo \
                 ghcr.io/gitleaks/gitleaks:v8.30.1 \
-                git /repo \
+                git \
                 --redact \
                 --no-banner \
                 --report-format json \
