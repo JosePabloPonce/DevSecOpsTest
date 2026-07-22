@@ -3,10 +3,14 @@ kind: Service
 metadata:
   name: {{ .Values.releaseName }}
   namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Chart.Name }}
 spec:
   type: {{ .Values.service.type }}
   selector:
     app: {{ .Chart.Name }}
   ports:
-    - port: {{ .Values.service.port }}
-      targetPort: 3001
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP

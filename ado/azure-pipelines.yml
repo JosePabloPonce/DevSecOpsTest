@@ -9,90 +9,165 @@ pr:
       - main
 
 variables:
-  nodeVersion: '18.x'
+  nodeVersion: '22.x'
   artifactName: 'drop'
   npmPackageName: 'devsecops-assessment-node'
   chartArtifactName: 'helm-chart'
-  # TODO: agregar variables/parametros útiles (ej. imageTag, enableGitleaks, helmChartPath, namespace, releaseName)
 
 pool:
-  vmImage: ubuntu-latest
+  vmImage: 'ubuntu-latest'
 
 stages:
-- stage: BuildAndTest
-  displayName: Build and Test
-  jobs:
-  - job: CI
-    displayName: Node CI
-    steps:
-    - checkout: self
+  - stage: BuildAndTest
+    displayName: Build and Test
+    jobs:
+      - job: CI
+        displayName: Node CI
+        steps:
+          - checkout: self
+            clean: true
+            fetchDepth: 0
 
-    # TODO: usar template en vez de tener todos los pasos inline
-    - task: NodeTool@0
-      inputs:
-        versionSpec: $(nodeVersion)
-      displayName: 'Use Node $(nodeVersion)'
+          - template: templates/node-ci-steps.yml
+            parameters:
+              nodeVersion: $(nodeVersion)
+              runLint: true
+              runTests: true
 
-    - script: |
-        npm install
-        npm test
-      displayName: 'Install and test'
-      # TODO: cambiar a npm ci y agregar cache de npm
+          - script: |
+              rm -rf security-reports
+              mkdir -p security-reports
 
-    # TODO (opcional - desempate): integrar gitleaks (solo escaneo). Publicar reporte como artifact.
+              set +e
 
-- stage: Package
-  displayName: Package (conceptual npm package)
-  dependsOn: BuildAndTest
-  condition: succeeded()
-  jobs:
-  - job: PackageJob
-    displayName: Create package + publish artifact
-    steps:
-    - checkout: self
+              docker run --rm \
+                -v "$(System.DefaultWorkingDirectory):/repo" \
+                -w /repo \
+                ghcr.io/gitleaks/gitleaks:v8.30.1 \
+                git \
+                --redact \
+                --no-banner \
+                --report-format json \
+                --report-path /repo/security-reports/gitleaks-report.json
 
-    # TODO: reusar un template de pasos para evitar duplicación
-    - task: NodeTool@0
-      inputs:
-        versionSpec: $(nodeVersion)
-      displayName: 'Use Node $(nodeVersion)'
+              GITLEAKS_EXIT_CODE=$?
 
-    - script: |
-        npm ci
-        npm run pack:npm
-        mkdir -p out
-        mv *.tgz out/ || true
-      displayName: 'Create npm package (.tgz) into out/'
-      # TODO: asegurar que el nombre del .tgz sea determinístico y agregar metadata
+              echo "$GITLEAKS_EXIT_CODE" \
+                > security-reports/gitleaks-exit-code.txt
 
-    # TODO: publicar out/ como pipeline artifact $(artifactName)
-    # Nota: La publicación a un Azure Artifacts npm feed es SOLO conceptual y debe documentarse, no configurarse.
+              if [ ! -f security-reports/gitleaks-report.json ]; then
+                echo "[]" > security-reports/gitleaks-report.json
+              fi
 
-- stage: Kubernetes
-  displayName: Kubernetes / Helm Validation
-  dependsOn: Package
-  condition: succeeded()
-  jobs:
-  - job: HelmValidate
-    displayName: Lint and render Helm chart
-    steps:
-    - checkout: self
-    # TODO: corregir chart Helm en charts/devsecops-app/
-    # TODO: instalar Helm o usar herramienta disponible en agente
-    # TODO: ejecutar 'helm lint' y 'helm template' sobre el chart
-    # TODO: corregir deployment.yaml y values.yaml para readiness/liveness, resources, image repo/tag, service port, namespace/release placeholders
-    # TODO: publicar manifests renderizados (helm template) como artifact $(chartArtifactName)
+              exit 0
+            displayName: "Escanear secretos con Gitleaks"
 
-- stage: Container
-  displayName: Container Build (no push)
-  dependsOn: Kubernetes
-  condition: succeeded()
-  jobs:
-  - job: DockerBuild
-    displayName: Build Docker Image
-    steps:
-    - checkout: self
-    - script: |
-        docker build -t $(npmPackageName):latest .
-      displayName: 'Docker build'
-    # TODO: agregar tag con $(Build.BuildId) y evidencia docker image inspect
+          - task: PublishPipelineArtifact@1
+            displayName: "Publicar reporte de Gitleaks"
+            condition: always()
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/security-reports"
+              artifact: "gitleaks-report"
+
+          - script: |
+              GITLEAKS_EXIT_CODE=$(cat security-reports/gitleaks-exit-code.txt)
+
+              if [ "$GITLEAKS_EXIT_CODE" -ne 0 ]; then
+                echo "Gitleaks detectó posibles secretos."
+                exit "$GITLEAKS_EXIT_CODE"
+              fi
+
+              echo "Gitleaks no detectó secretos."
+            displayName: "Aplicar política de Gitleaks"
+            condition: always()
+
+  - stage: Package
+    displayName: Package (conceptual npm package)
+    dependsOn: BuildAndTest
+    condition: succeeded()
+    jobs:
+      - job: PackageJob
+        displayName: Create package and publish artifact
+        steps:
+          - checkout: self
+            clean: true
+
+          - template: templates/node-ci-steps.yml
+            parameters:
+              nodeVersion: $(nodeVersion)
+              runLint: false
+              runTests: false
+
+          - script: |
+              rm -rf out
+              mkdir -p out
+              npm run pack:npm
+              mv ./*.tgz out/
+            displayName: "Create npm package into out/"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publish npm package artifact"
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/out"
+              artifact: "$(artifactName)"
+
+  - stage: Kubernetes
+    displayName: Kubernetes / Helm Validation
+    dependsOn: Package
+    condition: succeeded()
+    jobs:
+      - job: HelmValidate
+        displayName: Lint and render Helm chart
+        steps:
+          - checkout: self
+            clean: true
+
+          - script: |
+              helm version
+              helm lint charts/devsecops-app
+
+              rm -rf rendered-manifests
+              mkdir -p rendered-manifests
+
+              helm template devsecops-app charts/devsecops-app \
+                --namespace default \
+                --set-string image.repository="$(npmPackageName)" \
+                --set-string image.tag="$(Build.BuildId)" \
+                > rendered-manifests/devsecops-app.yaml
+            displayName: "Validar y renderizar chart Helm"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publicar manifests renderizados"
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/rendered-manifests"
+              artifact: "$(chartArtifactName)"
+
+  - stage: Container
+    displayName: Container Build (no push)
+    dependsOn: Kubernetes
+    condition: succeeded()
+    jobs:
+      - job: DockerBuild
+        displayName: Build Docker Image
+        steps:
+          - checkout: self
+            clean: true
+
+          - script: |
+              mkdir -p container-evidence
+
+              IMAGE_NAME="$(npmPackageName):$(Build.BuildId)"
+
+              docker build -t "$IMAGE_NAME" .
+              docker image inspect "$IMAGE_NAME" \
+                > container-evidence/image-inspect.json
+
+              echo "$IMAGE_NAME" \
+                > container-evidence/image-tag.txt
+            displayName: "Construir imagen y generar evidencia"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publicar evidencia de la imagen"
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/container-evidence"
+              artifact: "container-evidence"

@@ -1,2 +1,20 @@
-# Ejemplo de CODEOWNERS
-* @team-devsecops
+# Propietario predeterminado del repositorio
+
+* @JosePabloPonce
+
+# Pipeline
+
+/ado/ @JosePabloPonce
+
+# Kubernetes y Helm
+
+/charts/ @JosePabloPonce
+
+# Aplicación y pruebas
+
+/src/ @JosePabloPonce
+/tests/ @JosePabloPonce
+
+# Documentación
+
+/docs/ @JosePabloPonce

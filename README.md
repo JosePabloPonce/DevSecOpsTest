@@ -1,6 +1,6 @@
 # DevSecOps Assessment (Node + Azure Pipelines + Helm)
 
-Este repositorio es un starter para una prueba técnica.
+Este repositorio contiene la solución de la prueba técnica de Ingeniero DevSecOps.
 
 ## Ejecutar local
 ```bash
@@ -13,10 +13,13 @@ npm start
 - GET http://localhost:3000/health
 
 ## Pipeline
-El YAML principal está en `ado/azure-pipelines.yml` y contiene TODOs intencionales.
 
-## Artefacts
-La salida del empaquetado conceptual (`npm pack`) debe quedar como `.tgz` en `out/` y publicarse como Pipeline Artifact.
+El YAML principal está en `ado/azure-pipelines.yml` y mantiene los stages `BuildAndTest`, `Package`, `Kubernetes` y `Container`.
+
+## Artefactos
+
+La salida de `npm pack` se genera en `out/` y se publica como Pipeline Artifact.
 
 ## Kubernetes / Helm
-El chart base está en `charts/devsecops-app/` y contiene errores intencionales para corregir.
+
+El chart está en `charts/devsecops-app/` y configura la aplicación Node.js en el puerto `3000`, con probes y recursos.
