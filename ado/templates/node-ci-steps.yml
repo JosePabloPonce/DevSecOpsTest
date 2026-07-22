@@ -1,15 +1,32 @@
 parameters:
-  nodeVersion: '18.x'
+  nodeVersion: "22.x"
   runLint: true
+  runTests: true
 
 steps:
-- task: NodeTool@0
-  inputs:
-    versionSpec: ${{ parameters.nodeVersion }}
-  displayName: 'Use Node ${{ parameters.nodeVersion }}'
+  - task: NodeTool@0
+    displayName: "Usar Node.js ${{ parameters.nodeVersion }}"
+    inputs:
+      versionSpec: "${{ parameters.nodeVersion }}"
 
-# TODO: agregar:
-# - cache de npm (Cache@2) usando package-lock.json
-# - npm ci
-# - npm test
-# - (opcional) npm run lint basado en runLint
+  - task: Cache@2
+    displayName: "Restaurar cache de npm"
+    inputs:
+      key: '"npm" | "$(Agent.OS)" | package-lock.json'
+      restoreKeys: |
+        "npm" | "$(Agent.OS)"
+        "npm"
+      path: "$(Pipeline.Workspace)/.npm"
+
+  - script: npm ci
+    displayName: "Instalar dependencias con npm ci"
+    env:
+      npm_config_cache: "$(Pipeline.Workspace)/.npm"
+
+  - ${{ if eq(parameters.runLint, true) }}:
+      - script: npm run lint
+        displayName: "Ejecutar lint"
+
+  - ${{ if eq(parameters.runTests, true) }}:
+      - script: npm test
+        displayName: "Ejecutar pruebas"
