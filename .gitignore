@@ -1,0 +1,27 @@
+# Node dependencies
+node_modules/
+
+# Test and coverage outputs
+coverage/
+
+# npm generated files
+npm-debug.log*
+*.tgz
+
+# Pipeline outputs
+out/
+rendered-manifests/
+gitleaks-report.json
+docker-image-inspect.json
+docker-image-history.txt
+
+# Environment variables and local secrets
+.env
+.env.*
+!.env.example
+
+# Editors and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
